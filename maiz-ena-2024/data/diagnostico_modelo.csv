@@ -1,0 +1,2 @@
+"n_departments","r_squared","rmse_ols","intercept","slope_per_01_ndvi","slope_p_ols","loo_slope_min_per_01","loo_slope_max_per_01","moran_i","moran_null_mean","moran_p","simulations","n_neighbor_pairs","selected_model"
+13,0.3367811290734,0.456863325699688,5.37115802376394,-0.648261716635695,0.0375858773180691,-0.828315527450214,-0.443109337379843,0.0645938899929505,-0.1406480116433,0.2776,9999,19,"OLS"
