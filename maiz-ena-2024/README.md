@@ -1,0 +1,41 @@
+# Maíz amiláceo en el Perú · ENA 2024
+
+Aplicación de Google Earth Engine para el curso de Estadística Espacial de la Universidad Nacional del Altiplano. Explora la estimación de rendimiento departamental, el NDVI agrícola y la regresión espacial calculada en R.
+
+[Abrir la aplicación de Earth Engine](https://proyecto-espacial-gee.projects.earthengine.app/view/maz-amilceo-ena-2024)
+
+## Datos y estimación
+
+- INEI, módulo `03_CAP200AB.csv` de la ENA 2024, código de cultivo 2108. Se analizan cosechas de productores personas naturales con entrevista completa y área, producción y factor válidos. La cantidad se convierte a toneladas con la equivalencia en kg de la encuesta. La estimación es la producción expandida dividida entre las hectáreas cosechadas expandidas.
+- Se presentan dos ventanas. La ventana ENA incluye todos los registros elegibles del módulo. La campaña modelada incluye inicios de cosecha de enero a agosto de 2024 y siembras desde agosto de 2023 hasta el inicio de cosecha. El formulario puede incluir producción prevista dentro del período de referencia.
+- De 165 711 filas del módulo, 12 416 corresponden a cosechas válidas del cultivo y marco seleccionado. En la campaña quedan 10 623. Se muestran cifras para 16 de 25 unidades territoriales con 30 o más unidades agrícolas y 10 o más segmentos. Puno tiene siete unidades y seis segmentos en la campaña. Los cortes son criterios exploratorios de cobertura, sin estimación de la varianza del diseño complejo.
+- Google Earth Engine redujo 19 compuestos MOD13Q1 de septiembre de 2023 a junio de 2024. Se tomó la mediana por píxel con seis o más observaciones válidas y `SummaryQA=0`. Se emplearon las clases agrícolas 12 y 14 de MCD12Q1 2023 y la grilla sinusoidal MODIS a escala de 1 km para la media zonal. El NDVI caracteriza vegetación agrícola general. El modelo principal requiere 20 píxeles agrícolas válidos por departamento. Huánuco, Pasco y Tacna permanecen disponibles en el mapa de rendimiento.
+- Las aristas Queen proceden de intersecciones geométricas entre polígonos de geoBoundaries 6.0.0 en Earth Engine. Se usa el subgrafo inducido y se normalizan las filas después de seleccionar las observaciones del modelo.
+
+## Resultados
+
+| Indicador | Modelo principal con NDVI agrícola | Sensibilidad con NDVI territorial |
+| --- | --- | --- |
+| Departamentos | 13 | 16 |
+| R² de OLS | 0,337 | 0,419 |
+| Pendiente por 0,10 de NDVI, t/ha | −0,648 | −0,171 |
+| I de Moran de los residuos | 0,065 | −0,154 |
+| p de Moran | 0,278 | 0,749 |
+| AICc de OLS / SAR / SEM | 25,19 / 29,40 / 29,42 | 23,41 / 26,95 / 26,31 |
+
+OLS se conserva en ambos análisis. La regla exige p de Moran < 0,05 y una mejora de AICc de al menos 2 para seleccionar un modelo espacial. Moran se contrasta bajo el modelo OLS gaussiano mediante 9 999 simulaciones de residuos refitados. SAR y SEM se ajustan por máxima verosimilitud y se usan para comparar el ajuste. Los contrastes del modelo son exploratorios y tratan las estimaciones departamentales como observaciones. La pendiente expresa una asociación departamental. Los dos modelos de NDVI abarcan muestras distintas.
+
+## Reproducción
+
+1. Descarga el ZIP del INEI y extrae `ENA_2024/973-Modulo1895/03_CAP200AB.csv`.
+2. Ejecuta `Rscript 01_estimaciones.R /ruta/03_CAP200AB.csv` desde esta carpeta. Se generan estimaciones y un control de cobertura en `data/`.
+3. En el Code Editor de Earth Engine ejecuta `02_ndvi_y_vecindad.js`. La consola emite las tablas de NDVI y la lista de vecinos. Esta carpeta incluye los CSV ya generados y enlazados a CCDD.
+4. Ejecuta `Rscript 03_modelos.R` para el análisis principal y `Rscript 03_modelos.R data total` para la sensibilidad. Verificado con R 4.5.0. Se vuelven a generar las salidas `diagnostico`, `comparacion` y `resultados`.
+5. Ejecuta `python 04_compilar_app.py` tras actualizar los CSV. Pega `app_gee_maiz.js` en el Code Editor y pulsa **Run**. En el visor, selecciona Cusco y verifica 1,96 t/ha, cambia al mapa de residuos y selecciona Puno para verificar el estado de cobertura.
+
+## Fuentes
+
+- [INEI, descarga oficial de microdatos, diccionario y cuestionario](https://www.datosabiertos.gob.pe/dataset/encuesta-nacional-agropecuaria-ena-2024-instituto-nacional-de-estad%C3%ADstica-e-inform%C3%A1tica-0).
+- [INEI, ficha técnica de la ENA 2024](https://proyectos.inei.gob.pe/iinei/srienaho/Descarga/DocumentosMetodologicos/2024-62/03_FICHA_TECNICA_ENA_2024.pdf).
+- NASA LP DAAC, [MOD13Q1](https://developers.google.com/earth-engine/datasets/catalog/MODIS_061_MOD13Q1) y [MCD12Q1](https://developers.google.com/earth-engine/datasets/catalog/MODIS_061_MCD12Q1).
+- William & Mary geoLab, [geoBoundaries 6.0 ADM1](https://developers.google.com/earth-engine/datasets/catalog/WM_geoLab_geoBoundaries_600_ADM1). Límites referenciales.
