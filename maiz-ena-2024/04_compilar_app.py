@@ -55,6 +55,10 @@ summary = {
     "slope": float(diagnostic["slope_per_01_ndvi"]),
     "i": float(diagnostic["moran_i"]),
     "p": float(diagnostic["moran_p"]),
+    "ci_low": float(diagnostic["slope_ci95_low"]),
+    "ci_high": float(diagnostic["slope_ci95_high"]),
+    "p_slope": float(diagnostic["slope_p_ols"]),
+    "rs": {row["test"]: float(row["p"]) for row in rows("pruebas_rs.csv")},
     "model": diagnostic["selected_model"],
     "comparison": {row["model"]: float(row["AICc"]) for row in comparison},
 }

@@ -58,3 +58,9 @@ Los comandos de reproducción del paso 4 generan el intervalo t al 95 % de la pe
 Se conserva OLS por su menor AICc y por el diagnóstico de residuos. Con 13 observaciones, los contrastes tienen capacidad limitada para detectar dependencia. El intervalo supone errores independientes con varianza constante y trata los rendimientos estimados como observaciones. La incertidumbre del diseño muestral de la ENA requiere una estimación aparte. El NDVI mide la vegetación agrícola general y la asociación es entre departamentos. El análisis territorial alternativo también da una pendiente negativa, pero cambia tanto la máscara como la muestra (16 departamentos). Se reservan altitud y precipitación para incorporar mediciones que correspondan a la superficie agrícola y al período de análisis.
 
 Referencia metodológica para RS y sus variantes ajustadas: https://r-spatial.github.io/spdep/reference/lm.RStests.html
+
+## Exploración y comparación
+
+En Explorar, selecciona Cusco desde el mapa, el menú o un punto del gráfico. La ficha, la tabla de campaña y el contorno señalan el mismo departamento. El gráfico conserva los 13 departamentos del modelo y destaca la selección en naranja. La recta representa el ajuste OLS y el rótulo del mapa identifica la capa activa y su período.
+
+En Comparar, elige Cusco y Puno para contrastar el rendimiento, NDVI, ajuste, residuo y cobertura en las mismas ventanas. El guion indica ausencia de un valor publicable. Puno conserva su NDVI y queda fuera de la regresión. Resultados y método reúne el intervalo de la pendiente, las pruebas espaciales y la comparación de modelos. Para previsualizar esta versión en Earth Engine, ejecuta app_gee_maiz.js en el Code Editor.

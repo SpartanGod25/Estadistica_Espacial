@@ -70,12 +70,139 @@ var department = ui.Select({items: choices, value: 'all', style: {stretch: 'hori
 var layerSelector = ui.Select({items: keys, value: keys[0], style: {stretch: 'horizontal'}});
 var requestId = 0;
 
+var currentName = 'all';
+var detail = ui.Panel();
+var view = ui.Select({items: ['Explorar', 'Comparar', 'Resultados y método'],
+  value: 'Explorar', style: {stretch: 'horizontal'}});
+var peer = ui.Select({items: choices.slice(1), value: 'Puno', style: {stretch: 'horizontal'}});
+var caption = text('', 12, ink, true);
+caption.style().set({position: 'top-left', backgroundColor: 'white', padding: '6px'});
+map.add(caption);
+
+function period(field) {
+  if (field === 'yield_survey') return 'Ventana de referencia ENA 2024';
+  if (field === 'ndvi') return 'Sept. 2023 – jun. 2024';
+  return 'Campaña 2023–2024';
+}
+
+function updateCaption() {
+  var title = layerSelector.getValue();
+  var field = LAYERS[title].field;
+  var label = currentName === 'all' ? 'Todo el Perú' : DATA[currentName].name;
+  var value = currentName === 'all' ? '' : DATA[currentName][field];
+  if (value === null) value = ' · Sin dato publicable';
+  else if (value !== '') value = ' · ' + number(value, field === 'ndvi' ? 3 : 2);
+  caption.setValue(label + ' · ' + title + value + '\n' + period(field));
+}
+
+var metrics = [
+  ['Rendimiento (t/ha)', 'yield', 2], ['NDVI agrícola', 'ndvi', 3],
+  ['Ajustado (t/ha)', 'fit', 2], ['Residuo (t/ha)', 'residual', 2],
+  ['Unidades agrícolas', 'n', 0], ['Segmentos', 'segments', 0],
+  ['Píxeles agrícolas válidos', 'ndvi_pixels', 0]
+];
+function coverage(row) {
+  if (!row.records) return 'Sin cosechas válidas en la muestra de campaña.';
+  if (row.yield === null) return 'Muestra ENA insuficiente para publicar rendimiento.';
+  if (row.ndvi === null) return 'Menos de 20 píxeles agrícolas válidos para el modelo.';
+  return 'Incluido en el modelo.';
+}
+function metricsTable(zones) {
+  var table = ui.Panel();
+  function line(values, header) {
+    var cells = values.map(function (value, index) {
+      var cell = text(value, 11, header ? green : ink, header);
+      cell.style().set({width: index === 0 ? '138px' : '90px', margin: '3px 2px'});
+      return cell;
+    });
+    table.add(ui.Panel(cells, ui.Panel.Layout.flow('horizontal')));
+  }
+  line(['Indicador'].concat(zones.map(function (r) { return r.name; })), true);
+  metrics.forEach(function (m) {
+    line([m[0]].concat(zones.map(function (r) { return number(r[m[1]], m[2]); })), false);
+  });
+  zones.forEach(function (r) { table.add(text(r.name + ' · ' + coverage(r), 11, muted, false)); });
+  return table;
+}
+var modeled = names.filter(function (name) { return DATA[name].fit !== null; })
+  .sort(function (a, b) { return DATA[a].ndvi - DATA[b].ndvi; });
+
+function scatter() {
+  var cols = ['NDVI agrícola', 'Departamentos', 'Selección', 'Ajuste OLS'].map(function (label) {
+    return {label: label, type: 'number'};
+  });
+  var rows = modeled.map(function (name) {
+    var r = DATA[name];
+    var values = [r.ndvi, name === currentName ? null : r.yield,
+      name === currentName ? r.yield : null, r.fit];
+    return {c: values.map(function (v) { return {v: v}; })};
+  });
+  var chart = ui.Chart({cols: cols, rows: rows}, 'ScatterChart', {
+    height: 225, legend: {position: 'none'}, chartArea: {left: 47, top: 12, width: '78%', height: '72%'},
+    hAxis: {title: 'NDVI agrícola'}, vAxis: {title: 'Rendimiento (t/ha)'},
+    series: {0: {color: '#147d70', pointSize: 6}, 1: {color: '#ac4814', pointSize: 11},
+      2: {color: '#495d66', pointSize: 0, lineWidth: 2}}
+  });
+  chart.onClick(function (x, y, series) {
+    if (series !== 'Departamentos' && series !== 'Selección') return;
+    var hit = modeled.filter(function (name) {
+      return DATA[name].ndvi === x && DATA[name].yield === y;
+    });
+    if (hit.length === 1) department.setValue(hit[0], true);
+  });
+  return chart;
+}
+
+function renderDetails() {
+  detail.clear();
+  var row = DATA[currentName];
+  if (view.getValue() === 'Comparar') {
+    if (!row) {
+      detail.add(text('Elige el primer departamento en el mapa o en el selector.', 12, ink, false));
+      return;
+    }
+    detail.add(text('Segundo departamento', 13, green, true));
+    detail.add(peer);
+    if (peer.getValue() === currentName) {
+      detail.add(text('Elige otro departamento para comparar.', 12, ink, false));
+      return;
+    }
+    detail.add(text('Campaña 2023–2024 · NDVI de sept. 2023 a jun. 2024', 11, muted, false));
+    detail.add(metricsTable([row, DATA[peer.getValue()]]));
+    return;
+  }
+  if (view.getValue() === 'Resultados y método') {
+    detail.add(text('Modelo departamental · ' + MODEL.n + ' departamentos', 14, green, true));
+    detail.add(text('Por +0,10 de NDVI: ' + number(MODEL.slope, 2) + ' t/ha. IC 95 % de ' +
+      number(MODEL.ci_low, 2) + ' a ' + number(MODEL.ci_high, 2) + '. p = ' +
+      number(MODEL.p_slope, 3) + '.', 12, ink, true));
+    detail.add(text('R² ' + number(MODEL.r2, 3) + ' · RMSE ' + number(MODEL.rmse, 2) +
+      ' t/ha. El intervalo corresponde a la regresión entre departamentos.', 12, ink, false));
+    detail.add(text('Moran de residuos: I ' + number(MODEL.i, 3) + ', p ' + number(MODEL.p, 3) +
+      '. Pruebas de Rao (p): error ' + number(MODEL.rs.RSerr, 3) + ', rezago ' +
+      number(MODEL.rs.RSlag, 3) + '.', 12, ink, false));
+    detail.add(text('AICc: OLS ' + number(MODEL.comparison.OLS, 2) + ', SAR ' +
+      number(MODEL.comparison.SAR, 2) + ', SEM ' + number(MODEL.comparison.SEM, 2) +
+      '. Se conserva OLS por su menor AICc y el diagnóstico de residuos.', 12, ink, false));
+    detail.add(text('ENA: toneladas expandidas divididas entre hectáreas cosechadas expandidas. Cobertura mínima: 30 unidades y 10 segmentos. NDVI: vegetación agrícola general, septiembre de 2023 a junio de 2024, al menos 20 píxeles. Vecindad departamental Queen.', 11, muted, false));
+  }
+  if (row && view.getValue() === 'Explorar') detail.add(metricsTable([row]));
+  detail.add(text('NDVI y rendimiento de campaña', 14, green, true));
+  detail.add(scatter());
+  detail.add(text('Cada punto es un departamento. La línea gris muestra el ajuste OLS. Pulsa un punto para consultar su ficha.', 11, muted, false));
+  if (row) detail.add(text(row.name + (row.fit === null ? ' queda fuera del gráfico. ' +
+    coverage(row) : ' aparece en naranja.'), 11, ink, true));
+}
+view.onChange(renderDetails);
+peer.onChange(renderDetails);
+
 function legendRow(color, label) {
   var chip = ui.Label(' ', {backgroundColor: '#' + color, padding: '7px', margin: '2px 8px 2px 0'});
   legend.add(ui.Panel([chip, text(label, 11, ink, false)], ui.Panel.Layout.flow('horizontal')));
 }
 
 function showLayer(name) {
+  updateCaption();
   var layer = LAYERS[name];
   var colors = {};
   names.forEach(function (shapeName) {
@@ -94,6 +221,9 @@ function showLayer(name) {
 }
 
 function selectDepartment(name, zoom) {
+  currentName = name;
+  updateCaption();
+  renderDetails();
   card.clear();
   if (name === 'all') {
     outline.setEeObject(empty);
@@ -143,7 +273,7 @@ map.onClick(function (coords) {
   });
 });
 
-var panel = ui.Panel({style: {width: '375px', padding: '14px', backgroundColor: '#ffffff'}});
+var panel = ui.Panel({style: {width: '390px', padding: '14px', backgroundColor: '#ffffff'}});
 panel.add(text('Maíz amiláceo en el Perú', 23, green, true));
 panel.add(text('ENA 2024 · campaña 2023–2024', 13, muted, false));
 panel.add(text('Departamento', 13, ink, true));
@@ -152,15 +282,8 @@ panel.add(text('Capa del mapa', 13, ink, true));
 panel.add(layerSelector);
 panel.add(legend);
 panel.add(card);
-panel.add(text('Regresión y diagnóstico espacial en R', 14, green, true));
-panel.add(text(MODEL.model + ' · ' + MODEL.n + ' departamentos · R² ' +
-  number(MODEL.r2, 3) + ' · RMSE ' + number(MODEL.rmse, 2) + ' t/ha', 12, ink, true));
-panel.add(text('Pendiente de ' + number(MODEL.slope, 2) + ' t/ha por 0,10 de NDVI. Observacional.', 12, ink, false));
-panel.add(text('Moran I ' + number(MODEL.i, 3) + ' · p ' + number(MODEL.p, 3) +
-  ' · contigüidad Queen', 12, ink, false));
-panel.add(text('AICc · OLS ' + number(MODEL.comparison.OLS, 2) + ' · SAR ' +
-  number(MODEL.comparison.SAR, 2) + ' · SEM ' + number(MODEL.comparison.SEM, 2), 11, muted, false));
-panel.add(text('Mínimos · 30 unidades, 10 segmentos y 20 píxeles agrícolas para el modelo. El NDVI describe vegetación agrícola general.', 11, muted, false));
+panel.add(view);
+panel.add(detail);
 panel.add(ui.Label({value: 'Microdatos oficiales · INEI, ENA 2024', targetUrl: INEI,
   style: {fontSize: '11px', margin: '5px 0'}}));
 panel.add(text('Límites referenciales · geoBoundaries 6.0', 10, muted, false));
