@@ -39,3 +39,22 @@ OLS se conserva en ambos análisis. La regla exige p de Moran < 0,05 y una mejor
 - [INEI, ficha técnica de la ENA 2024](https://proyectos.inei.gob.pe/iinei/srienaho/Descarga/DocumentosMetodologicos/2024-62/03_FICHA_TECNICA_ENA_2024.pdf).
 - NASA LP DAAC, [MOD13Q1](https://developers.google.com/earth-engine/datasets/catalog/MODIS_061_MOD13Q1) y [MCD12Q1](https://developers.google.com/earth-engine/datasets/catalog/MODIS_061_MCD12Q1).
 - William & Mary geoLab, [geoBoundaries 6.0 ADM1](https://developers.google.com/earth-engine/datasets/catalog/WM_geoLab_geoBoundaries_600_ADM1). Límites referenciales.
+
+## Evidencia estadística de la campaña 2023–2024
+
+Los comandos de reproducción del paso 4 generan el intervalo t al 95 % de la pendiente por 0,10 de NDVI, R² ajustado y RMSE al retirar un departamento por turno en diagnostico_modelo.csv. resultados_departamentales.csv incluye la distancia de Cook y la pendiente al retirar cada departamento. pruebas_rs.csv contiene los contrastes de Rao con matriz Queen normalizada por filas. Los archivos con sufijo _ndvi_total repiten los cálculos para el NDVI territorial.
+
+| Resultado principal (13 departamentos) | Estimación |
+| --- | --- |
+| Pendiente por +0,10 de NDVI agrícola | −0,648 t/ha (IC 95 % de −1,252 a −0,045), p = 0,0376 |
+| R² / R² ajustado | 0,337 / 0,276 |
+| RMSE de ajuste / al omitir cada departamento | 0,457 / 0,542 t/ha |
+| Pendientes al omitir un departamento | −0,828 a −0,443 t/ha |
+| Moran residual (9 999 simulaciones) | I = 0,065, p = 0,278 |
+| RS error / rezago (p asintóticos) | 0,791 / 0,785 |
+| RS error / rezago ajustados por la otra alternativa (p) | 0,950 / 0,929 |
+| AICc OLS / SAR / SEM | 25,19 / 29,40 / 29,42 |
+
+Se conserva OLS por su menor AICc y por el diagnóstico de residuos. Con 13 observaciones, los contrastes tienen capacidad limitada para detectar dependencia. El intervalo supone errores independientes con varianza constante y trata los rendimientos estimados como observaciones. La incertidumbre del diseño muestral de la ENA requiere una estimación aparte. El NDVI mide la vegetación agrícola general y la asociación es entre departamentos. El análisis territorial alternativo también da una pendiente negativa, pero cambia tanto la máscara como la muestra (16 departamentos). Se reservan altitud y precipitación para incorporar mediciones que correspondan a la superficie agrícola y al período de análisis.
+
+Referencia metodológica para RS y sus variantes ajustadas: https://r-spatial.github.io/spdep/reference/lm.RStests.html

@@ -1,2 +1,2 @@
-"n_departments","r_squared","rmse_ols","intercept","slope_per_01_ndvi","slope_p_ols","loo_slope_min_per_01","loo_slope_max_per_01","moran_i","moran_null_mean","moran_p","simulations","n_neighbor_pairs","selected_model"
-16,0.419270269519947,0.391600163777038,2.58898957059198,-0.170993610974051,0.00669107896339782,-0.193237873777924,-0.121982755115827,-0.154146838243129,-0.0975085957481674,0.7492,9999,26,"OLS"
+"n_departments","r_squared","rmse_ols","intercept","slope_per_01_ndvi","slope_p_ols","loo_slope_min_per_01","loo_slope_max_per_01","moran_i","moran_null_mean","moran_p","simulations","n_neighbor_pairs","selected_model","slope_ci95_low","slope_ci95_high","adjusted_r_squared","loo_rmse"
+16,0.419270269519947,0.391600163777038,2.58898957059198,-0.170993610974051,0.00669107896339782,-0.193237873777924,-0.121982755115827,-0.154146838243129,-0.0975085957481674,0.7492,9999,26,"OLS",-0.286349552337541,-0.0556376696105607,0.377789574485658,0.452226188406151
