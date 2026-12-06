@@ -37,6 +37,7 @@ for code, row in season.items():
         "segments": int(row["n_segments"]),
         "records": int(row["n_records"]),
         "yield": number(row["yield_t_ha"]),
+        "survey_records": int(year[code]["n_records"]),
         "yield_survey": number(year[code]["yield_t_ha"]),
         "ha": number(row["weighted_ha"]),
         "tonnes": number(row["weighted_t"]),

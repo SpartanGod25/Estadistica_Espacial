@@ -43,7 +43,10 @@ map.style().set('cursor', 'crosshair');
 var empty = ee.Image(0).selfMask();
 var thematic = ui.Map.Layer(empty, {}, keys[0]);
 var outline = ui.Map.Layer(empty, {}, 'Departamento seleccionado');
-map.layers().reset([thematic, outline]);
+var rainLayer = ui.Map.Layer(empty, {}, 'Lluvia acumulada', false, 0.65);
+var vegetationLayer = ui.Map.Layer(empty, {}, 'Vegetación agrícola', false, 0.65);
+map.layers().reset([thematic, rainLayer, vegetationLayer, outline]);
+map.setControlVisibility({layerList: false});
 
 function text(value, size, color, bold) {
   return ui.Label(value, {
@@ -54,14 +57,32 @@ function text(value, size, color, bold) {
 function number(value, digits) {
   return value === null ? '—' : value.toFixed(digits).replace('.', ',');
 }
-function classColor(value, layer) {
-  if (value === null) return gray;
+var missing = {
+  harvest: ['e1e1e1', 'Sin cosechas válidas en la muestra'],
+  sample: ['b5a39b', 'Muestra ENA insuficiente'],
+  pixels: ['9ba9bf', 'Menos de 20 píxeles agrícolas válidos']
+};
+function missingReason(row, field) {
+  if (row[field] !== null) return null;
+  if (field === 'ndvi' || ((field === 'fit' || field === 'residual') && row.yield !== null)) return 'pixels';
+  return (field === 'yield_survey' ? row.survey_records : row.records) ? 'sample' : 'harvest';
+}
+function classIndex(value, layer) {
   var bin = 0;
   while (bin < layer.cuts.length && value >= layer.cuts[bin]) bin++;
-  return layer.colors[bin];
+  return bin;
 }
 
-var legend = ui.Panel({style: {margin: '6px 0 10px 0'}});
+var legend = ui.Panel({style: {position: 'bottom-left', padding: '5px 9px', width: '252px'}});
+var legendBody = ui.Panel();
+var fold = ui.Button({label: 'Ocultar leyenda', onClick: function () {
+  var visible = legendBody.style().get('shown');
+  legendBody.style().set('shown', !visible);
+  fold.setLabel(visible ? 'Mostrar leyenda' : 'Ocultar leyenda');
+}});
+legendBody.style().set('shown', true);
+legend.add(fold).add(legendBody);
+map.add(legend);
 var card = ui.Panel({style: {margin: '6px 0 8px 0', padding: '8px', backgroundColor: '#f1f6f3'}});
 var choices = [{label: 'Todo el Perú', value: 'all'}].concat(names.map(function (name) {
   return {label: DATA[name].name, value: name};
@@ -90,7 +111,7 @@ function updateCaption() {
   var field = LAYERS[title].field;
   var label = currentName === 'all' ? 'Todo el Perú' : DATA[currentName].name;
   var value = currentName === 'all' ? '' : DATA[currentName][field];
-  if (value === null) value = ' · Sin dato publicable';
+  if (value === null) value = ' · ' + missing[missingReason(DATA[currentName], field)][1];
   else if (value !== '') value = ' · ' + number(value, field === 'ndvi' ? 3 : 2);
   caption.setValue(label + ' · ' + title + value + '\n' + period(field));
 }
@@ -198,15 +219,26 @@ peer.onChange(renderDetails);
 
 function legendRow(color, label) {
   var chip = ui.Label(' ', {backgroundColor: '#' + color, padding: '7px', margin: '2px 8px 2px 0'});
-  legend.add(ui.Panel([chip, text(label, 11, ink, false)], ui.Panel.Layout.flow('horizontal')));
+  legendBody.add(ui.Panel([chip, text(label, 11, ink, false)], ui.Panel.Layout.flow('horizontal')));
 }
 
 function showLayer(name) {
   updateCaption();
   var layer = LAYERS[name];
   var colors = {};
+  var counts = layer.labels.map(function () { return 0; });
+  var gaps = {harvest: 0, sample: 0, pixels: 0};
   names.forEach(function (shapeName) {
-    colors[shapeName] = classColor(DATA[shapeName][layer.field], layer);
+    var row = DATA[shapeName];
+    var reason = missingReason(row, layer.field);
+    if (reason) {
+      gaps[reason]++;
+      colors[shapeName] = missing[reason][0];
+    } else {
+      var bin = classIndex(row[layer.field], layer);
+      counts[bin]++;
+      colors[shapeName] = layer.colors[bin];
+    }
   });
   var palette = ee.Dictionary(colors);
   thematic.setEeObject(areas.map(function (feature) {
@@ -215,9 +247,16 @@ function showLayer(name) {
     });
   }).style({styleProperty: 'style'}));
   thematic.setName(name);
-  legend.clear();
-  layer.labels.forEach(function (label, index) { legendRow(layer.colors[index], label); });
-  legendRow(gray, 'Sin cobertura suficiente para esta capa');
+  legendBody.clear();
+  var source = layer.field === 'ndvi' ? 'NASA · MODIS' :
+    (layer.field === 'fit' || layer.field === 'residual' ? 'OLS · ENA y MODIS' : 'INEI · ENA');
+  legendBody.add(text(name + (layer.field === 'ndvi' ? ' (sin unidad)' : ''), 12, ink, true));
+  legendBody.add(text(source + ' · ' + period(layer.field), 11, muted, false));
+  legendBody.add(text('Departamentos por intervalo · Perú', 11, green, true));
+  layer.labels.forEach(function (label, index) { legendRow(layer.colors[index], label + '   ·   ' + counts[index]); });
+  Object.keys(gaps).forEach(function (key) {
+    if (gaps[key]) legendRow(missing[key][0], missing[key][1] + '   ·   ' + gaps[key]);
+  });
 }
 
 function selectDepartment(name, zoom) {
@@ -273,6 +312,42 @@ map.onClick(function (coords) {
   });
 });
 
+function rainImage() {
+  var daily = ee.ImageCollection('UCSB-CHG/CHIRPS/DAILY')
+    .filterDate('2023-09-01', '2024-07-01').select('precipitation');
+  return daily.sum().updateMask(daily.count().eq(304)).clipToCollection(areas);
+}
+function vegetationImage() {
+  var series = ee.ImageCollection('MODIS/061/MOD13Q1')
+    .filterDate('2023-09-01', '2024-07-01');
+  var good = series.map(function (image) {
+    var ndvi = image.select('NDVI');
+    return ndvi.updateMask(image.select('SummaryQA').eq(0))
+      .updateMask(ndvi.gte(-2000).and(ndvi.lte(10000))).multiply(0.0001);
+  });
+  var cover = ee.ImageCollection('MODIS/061/MCD12Q1')
+    .filterDate('2023-01-01', '2024-01-01').first().select('LC_Type1');
+  var seasonal = good.median().updateMask(good.count().gte(6));
+  var cropPixels = seasonal.updateMask(cover.eq(12).or(cover.eq(14)));
+  return cropPixels.clipToCollection(areas);
+}
+function contextControl(title, layer, build, vis, scaleLabel) {
+  var ready = false;
+  var box = ui.Checkbox({label: title, value: false, onChange: function (enabled) {
+    if (enabled && !ready) {
+      layer.setVisParams(vis);
+      layer.setEeObject(build());
+      ready = true;
+    }
+    layer.setShown(enabled);
+    controls.style().set('shown', enabled);
+  }});
+  var opacity = ui.Slider({min: 0, max: 1, step: 0.05, value: 0.65,
+    onChange: function (v) { layer.setOpacity(v); }, style: {stretch: 'horizontal'}});
+  var controls = ui.Panel([text(scaleLabel, 11, muted, false), text('Opacidad', 11, ink, false), opacity]);
+  controls.style().set('shown', false);
+  return ui.Panel([box, controls]);
+}
 var panel = ui.Panel({style: {width: '390px', padding: '14px', backgroundColor: '#ffffff'}});
 panel.add(text('Maíz amiláceo en el Perú', 23, green, true));
 panel.add(text('ENA 2024 · campaña 2023–2024', 13, muted, false));
@@ -280,7 +355,17 @@ panel.add(text('Departamento', 13, ink, true));
 panel.add(department);
 panel.add(text('Capa del mapa', 13, ink, true));
 panel.add(layerSelector);
-panel.add(legend);
+panel.add(ui.Button('Volver al Perú', function () {
+  if (department.getValue() === 'all') map.setCenter(-75.4, -9.7, 5);
+  else department.setValue('all', true);
+}));
+panel.add(text('Contexto satelital · sept. 2023 a jun. 2024', 13, green, true));
+panel.add(contextControl('Lluvia acumulada · CHIRPS', rainLayer, rainImage,
+  {min: 0, max: 1500, palette: ['f1eef6', '9ebcda', '08519c']},
+  'Blanco a azul oscuro · 0 a ≥ 1500 mm acumulados.'));
+panel.add(contextControl('Vegetación agrícola · MODIS', vegetationLayer, vegetationImage,
+  {min: 0, max: 0.8, palette: ['f6e8c3', 'a6d96a', '006837']},
+  'Beige a verde oscuro · NDVI ≤ 0 a ≥ 0,8. Se dibuja sobre la lluvia.'));
 panel.add(card);
 panel.add(view);
 panel.add(detail);

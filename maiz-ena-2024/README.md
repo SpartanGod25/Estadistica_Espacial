@@ -64,3 +64,8 @@ Referencia metodológica para RS y sus variantes ajustadas: https://r-spatial.gi
 En Explorar, selecciona Cusco desde el mapa, el menú o un punto del gráfico. La ficha, la tabla de campaña y el contorno señalan el mismo departamento. El gráfico conserva los 13 departamentos del modelo y destaca la selección en naranja. La recta representa el ajuste OLS y el rótulo del mapa identifica la capa activa y su período.
 
 En Comparar, elige Cusco y Puno para contrastar el rendimiento, NDVI, ajuste, residuo y cobertura en las mismas ventanas. El guion indica ausencia de un valor publicable. Puno conserva su NDVI y queda fuera de la regresión. Resultados y método reúne el intervalo de la pendiente, las pruebas espaciales y la comparación de modelos. Para previsualizar esta versión en Earth Engine, ejecuta app_gee_maiz.js en el Code Editor.
+
+### Fase 4 · lectura del mapa
+La leyenda cuenta las 25 unidades territoriales por clase del indicador activo. Para el modelo, si faltan ambos insumos se muestra primero el motivo ENA. La ficha conserva el recuento de píxeles. El botón Volver al Perú recupera la extensión nacional.
+
+Las capas opcionales cubren septiembre de 2023 a junio de 2024. CHIRPS suma los 304 días completos (mm). MODIS presenta la mediana de NDVI de píxeles agrícolas con seis o más observaciones válidas, con los filtros del script 02. Los controles de opacidad son independientes. El NDVI se dibuja sobre la lluvia cuando ambos están activos. Estas imágenes describen la campaña y el ajuste estadístico sigue usando los agregados departamentales originales.
