@@ -260,6 +260,7 @@ function showLayer(name) {
 }
 
 function selectDepartment(name, zoom) {
+  resetDistrict(name);
   currentName = name;
   updateCaption();
   renderDetails();
@@ -315,7 +316,7 @@ map.onClick(function (coords) {
 function rainImage() {
   var daily = ee.ImageCollection('UCSB-CHG/CHIRPS/DAILY')
     .filterDate('2023-09-01', '2024-07-01').select('precipitation');
-  return daily.sum().updateMask(daily.count().eq(304)).clipToCollection(areas);
+  return daily.sum().updateMask(daily.count().eq(304));
 }
 function vegetationImage() {
   var series = ee.ImageCollection('MODIS/061/MOD13Q1')
@@ -329,14 +330,14 @@ function vegetationImage() {
     .filterDate('2023-01-01', '2024-01-01').first().select('LC_Type1');
   var seasonal = good.median().updateMask(good.count().gte(6));
   var cropPixels = seasonal.updateMask(cover.eq(12).or(cover.eq(14)));
-  return cropPixels.clipToCollection(areas);
+  return cropPixels;
 }
 function contextControl(title, layer, build, vis, scaleLabel) {
   var ready = false;
   var box = ui.Checkbox({label: title, value: false, onChange: function (enabled) {
     if (enabled && !ready) {
       layer.setVisParams(vis);
-      layer.setEeObject(build());
+      layer.setEeObject(build().clipToCollection(areas));
       ready = true;
     }
     layer.setShown(enabled);
@@ -348,6 +349,78 @@ function contextControl(title, layer, build, vis, scaleLabel) {
   controls.style().set('shown', false);
   return ui.Panel([box, controls]);
 }
+// District geography is limited to the four named pilot areas (INEI 2023).
+var districtNames = {'210101': 'Puno', '210102': 'Ácora', '210501': 'Ilave', '211101': 'Juliaca'};
+var pilot = ee.FeatureCollection(DISTRICTS);
+var districtLines = ui.Map.Layer(empty, {}, 'Límites del piloto');
+var districtOutline = ui.Map.Layer(empty, {}, 'Distrito seleccionado');
+map.layers().add(districtLines);
+map.layers().add(districtOutline);
+var districtVersion = 0;
+var districtCache = {};
+var districtChoices = [{value: 'none', label: 'Elegir distrito'}].concat(
+  Object.keys(districtNames).map(function (id) { return {value: id, label: districtNames[id] + ' · ' + id}; }));
+var districtSelector = ui.Select({items: districtChoices, value: 'none', style: {stretch: 'horizontal'}});
+var districtResult = ui.Panel();
+var districtPanel = ui.Panel([
+  text('Piloto distrital de Puno', 15, green, true),
+  text('Cuatro distritos · límites censales INEI 2023. Elige uno para consultar la campaña de septiembre de 2023 a junio de 2024.', 11, muted, false),
+  districtSelector, districtResult,
+  text('Rendimiento distrital ENA sin estimación: el departamento reúne 7 unidades y 6 segmentos. La ficha inferior y la leyenda corresponden al nivel departamental.', 11, muted, false)
+]);
+function resetDistrict(name) {
+  districtVersion++;
+  districtPanel.style().set('shown', name === 'Puno');
+  districtSelector.setValue('none', false);
+  districtResult.clear();
+  districtOutline.setEeObject(empty);
+  districtLines.setEeObject(name === 'Puno' ? pilot.style({color:'844c18', width:1, fillColor:'00000000'}) : empty);
+}
+function districtStats(geometry) {
+  var rainfall = rainImage();
+  var rain = rainfall.reduceRegion({reducer: ee.Reducer.mean(), geometry: geometry,
+    crs: ee.ImageCollection('UCSB-CHG/CHIRPS/DAILY').first().projection(), scale: 5566, maxPixels: 1e7});
+  var vegetation = vegetationImage().rename('vegetation');
+  var plants = vegetation.reduceRegion({reducer: ee.Reducer.mean().combine({
+    reducer2:ee.Reducer.count(), sharedInputs:true}), geometry:geometry,
+    crs:ee.ImageCollection('MODIS/061/MOD13Q1').first().select('NDVI').projection(), scale:1000, maxPixels:1e7});
+  return rain.combine(plants);
+}
+function drawDistrict(id, result) {
+  districtResult.clear();
+  districtResult.add(text(districtNames[id] + ' · campaña 2023–2024', 13, green, true));
+  var precip = result.precipitation;
+  var count = result.vegetation_count || 0;
+  districtResult.add(text('Lluvia acumulada media · ' +
+    (typeof precip === 'number' ? number(precip, 0) + ' mm' : 'Sin cobertura'), 12, ink, true));
+  districtResult.add(text('NDVI agrícola medio · ' +
+    (count >= 20 && typeof result.vegetation_mean === 'number' ? number(result.vegetation_mean, 3) :
+    'Cobertura insuficiente') + ' · ' + count + ' píxeles válidos a 1 km', 12, ink, false));
+  districtResult.add(text('CHIRPS promedia la lluvia de todo el distrito. MODIS resume la vegetación de las áreas agrícolas.', 11, muted, false));
+}
+function chooseDistrict(id) {
+  var ticket = ++districtVersion;
+  districtResult.clear();
+  if (id === 'none') {
+    districtOutline.setEeObject(empty);
+    map.centerObject(areas.filter(ee.Filter.eq('shapeName', 'Puno')), 7);
+    return;
+  }
+  var area = pilot.filter(ee.Filter.eq('ubigeo', id));
+  districtOutline.setEeObject(area.style({color:'8b310f',width:3,fillColor:'00000000'}));
+  map.centerObject(area, 9);
+  if (districtCache[id]) { drawDistrict(id, districtCache[id]); return; }
+  districtResult.add(text('Calculando indicadores distritales…', 12, muted, false));
+  districtStats(area.geometry()).evaluate(function (result, error) {
+    if (!error && result) districtCache[id] = result;
+    if (ticket !== districtVersion) return;
+    if (error || !result) {
+      districtResult.clear();
+      districtResult.add(ui.Button('Reintentar cálculo distrital', function () { chooseDistrict(id); }));
+    } else drawDistrict(id, result);
+  });
+}
+districtSelector.onChange(chooseDistrict);
 var panel = ui.Panel({style: {width: '390px', padding: '14px', backgroundColor: '#ffffff'}});
 panel.add(text('Maíz amiláceo en el Perú', 23, green, true));
 panel.add(text('ENA 2024 · campaña 2023–2024', 13, muted, false));
@@ -366,6 +439,7 @@ panel.add(contextControl('Lluvia acumulada · CHIRPS', rainLayer, rainImage,
 panel.add(contextControl('Vegetación agrícola · MODIS', vegetationLayer, vegetationImage,
   {min: 0, max: 0.8, palette: ['f6e8c3', 'a6d96a', '006837']},
   'Beige a verde oscuro · NDVI ≤ 0 a ≥ 0,8. Se dibuja sobre la lluvia.'));
+panel.add(districtPanel);
 panel.add(card);
 panel.add(view);
 panel.add(detail);
